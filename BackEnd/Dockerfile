@@ -1,11 +1,12 @@
-FROM node:22
+FROM node:22-slim
 
 WORKDIR /app
+
 COPY package*.json ./
-RUN npm install
+RUN npm install --omit=dev
+
 COPY . .
-RUN apt-get update && apt-get install -y sqlite3
-RUN mkdir -p /app/sqlite_data
 
 EXPOSE 3000
+
 CMD ["node", "server.js"]

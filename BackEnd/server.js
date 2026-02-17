@@ -17,7 +17,10 @@ const oauth2Client = new google.auth.OAuth2(
 );
 
 // ใช้ CORS + JSON
-app.use(cors());
+app.use(cors({
+  origin: process.env.FRONTEND_URL,
+  credentials: true
+}));
 app.use(express.json());
 
 
@@ -53,39 +56,52 @@ app.get('/oauth2callback', async (req, res) => {
   try {
     const { code } = req.query;
 
-    // แลก code เป็น token
     const { tokens } = await oauth2Client.getToken(code);
     oauth2Client.setCredentials(tokens);
 
-    // ดึงข้อมูล user
     const oauth2 = google.oauth2({ version: 'v2', auth: oauth2Client });
     const userInfo = await oauth2.userinfo.get();
     const email = userInfo.data.email.toLowerCase();
 
-    // คำนวณวันหมดอายุของ token (แปลงเป็น ISO)
-    let expiresAt = null;
-    if (tokens.expiry_date) {
-      try {
-        const exp = Number(tokens.expiry_date);
-        expiresAt = new Date(exp < 1e12 ? exp * 1000 : exp).toISOString(); // รองรับ seconds & ms
-      } catch {
-        expiresAt = null;
-      }
+    const access_token = tokens.access_token;
+    const refresh_token = tokens.refresh_token || null;
+    const expires_at = tokens.expiry_date
+      ? new Date(tokens.expiry_date).toISOString()
+      : null;
+
+    const existing = await db('user_tokens')
+      .where({ email })
+      .first();
+
+    if (existing) {
+      // UPDATE
+      await db('user_tokens')
+        .where({ email })
+        .update({
+          access_token,
+          refresh_token,
+          expires_at
+        });
+    } else {
+      // INSERT
+      await db('user_tokens').insert({
+        email,
+        access_token,
+        refresh_token,
+        expires_at
+      });
     }
 
-    // บันทึก tokens ลง DB
-    await db.run(
-      `INSERT OR REPLACE INTO user_tokens (email, access_token, refresh_token, expires_at)
-       VALUES (?, ?, ?, ?)`,
-      [email, tokens.access_token, tokens.refresh_token || null, expiresAt]
-    );
     console.log(`✅ Token saved for ${email}`);
-    return res.redirect(`http://localhost:5173/classroom?email=${encodeURIComponent(email)}`);
+    return res.redirect(
+      `${process.env.FRONTEND_URL}/classroom?email=${encodeURIComponent(email)}`
+    );
   } catch (err) {
-    console.error("❌ Error during OAuth callback:", err.response?.data || err);
+    console.error("❌ OAuth callback error:", err.response?.data || err);
     res.status(500).send("Authentication failed");
   }
 });
+
 
 // STEP 3: ดึง courses แบบสด ๆ (ไม่ต้อง sync DB)
 app.get('/courses', async (req, res) => {
@@ -93,14 +109,20 @@ app.get('/courses', async (req, res) => {
     const email = req.query.email;
     if (!email) return res.status(400).send("❌ Email is required");
 
-    const rows = await db.all("SELECT * FROM user_tokens WHERE email = ?", [email]);
-    if (rows.length === 0) return res.status(400).send("❌ No user tokens found, please login first");
+    const user = await db('user_tokens')
+      .where({ email })
+      .first();
 
-    const user = rows[0];
+    if (!user) {
+      return res.status(400).send("❌ No user tokens found, please login first");
+    }
+
     oauth2Client.setCredentials({
       access_token: user.access_token,
       refresh_token: user.refresh_token,
-      expiry_date: user.expiry_date
+      expiry_date: user.expires_at
+        ? new Date(user.expires_at).getTime()
+        : null
     });
 
     console.log("🔑 oauth2Client.credentials:", oauth2Client.credentials);
@@ -125,14 +147,20 @@ app.get('/students', async (req, res) => {
     const { email, courseId } = req.query;
     if (!email || !courseId) return res.status(400).send("❌ Email & courseId are required");
 
-    const rows = await db.all("SELECT * FROM user_tokens WHERE email = ?", [email]);
-    if (rows.length === 0) return res.status(400).send("❌ No user tokens found, please login first");
+    const user = await db('user_tokens')
+      .where({ email })
+      .first();
 
-    const user = rows[0];
+    if (!user) {
+      return res.status(400).send("❌ No user tokens found, please login first");
+    }
+
     oauth2Client.setCredentials({
       access_token: user.access_token,
       refresh_token: user.refresh_token,
-      expiry_date: user.expiry_date
+      expiry_date: user.expires_at
+        ? new Date(user.expires_at).getTime()
+        : null
     });
 
     const classroom = google.classroom({ version: 'v1', auth: oauth2Client });
@@ -154,14 +182,20 @@ app.get('/announcements', async (req, res) => {
     const { email, courseId } = req.query;
     if (!email || !courseId) return res.status(400).send("❌ Email & courseId are required");
 
-    const rows = await db.all("SELECT * FROM user_tokens WHERE email = ?", [email]);
-    if (rows.length === 0) return res.status(400).send("❌ No user tokens found, please login first");
+    const user = await db('user_tokens')
+      .where({ email })
+      .first();
 
-    const user = rows[0];
+    if (!user) {
+      return res.status(400).send("❌ No user tokens found, please login first");
+    }
+
     oauth2Client.setCredentials({
       access_token: user.access_token,
       refresh_token: user.refresh_token,
-      expiry_date: user.expiry_date
+      expiry_date: user.expires_at
+        ? new Date(user.expires_at).getTime()
+        : null
     });
 
     const classroom = google.classroom({ version: 'v1', auth: oauth2Client });
@@ -179,14 +213,20 @@ app.get('/coursework', async (req, res) => {
     const { email, courseId } = req.query;
     if (!email || !courseId) return res.status(400).send("❌ Email & courseId are required");
 
-    const rows = await db.all("SELECT * FROM user_tokens WHERE email = ?", [email]);
-    if (rows.length === 0) return res.status(400).send("❌ No user tokens found, please login first");
+    const user = await db('user_tokens')
+      .where({ email })
+      .first();
 
-    const user = rows[0];
+    if (!user) {
+      return res.status(400).send("❌ No user tokens found, please login first");
+    }
+
     oauth2Client.setCredentials({
       access_token: user.access_token,
       refresh_token: user.refresh_token,
-      expiry_date: user.expiry_date
+      expiry_date: user.expires_at
+        ? new Date(user.expires_at).getTime()
+        : null
     });
 
     const classroom = google.classroom({ version: 'v1', auth: oauth2Client });
@@ -205,14 +245,20 @@ app.get('/materials', async (req, res) => {
     if (!email || !courseId) return res.status(400).send("❌ Email & courseId are required");
 
     // ดึง token จาก DB
-    const rows = await db.all("SELECT * FROM user_tokens WHERE email = ?", [email]);
-    if (rows.length === 0) return res.status(400).send("❌ No user tokens found, please login first");
+    const user = await db('user_tokens')
+      .where({ email })
+      .first();
 
-    const user = rows[0];
+    if (!user) {
+      return res.status(400).send("❌ No user tokens found, please login first");
+    }
+
     oauth2Client.setCredentials({
       access_token: user.access_token,
       refresh_token: user.refresh_token,
-      expiry_date: user.expiry_date
+      expiry_date: user.expires_at
+        ? new Date(user.expires_at).getTime()
+        : null
     });
 
     const classroom = google.classroom({ version: 'v1', auth: oauth2Client });
@@ -244,14 +290,20 @@ app.get('/drive/files', async (req, res) => {
     if (!email) return res.status(400).send("❌ Email is required");
 
     // ดึง token จาก DB
-    const rows = await db.all("SELECT * FROM user_tokens WHERE email = ?", [email]);
-    if (rows.length === 0) return res.status(400).send("❌ No user tokens found, please login first");
+    const user = await db('user_tokens')
+      .where({ email })
+      .first();
 
-    const user = rows[0];
+    if (!user) {
+      return res.status(400).send("❌ No user tokens found, please login first");
+    }
+
     oauth2Client.setCredentials({
       access_token: user.access_token,
       refresh_token: user.refresh_token,
-      expiry_date: user.expiry_date
+      expiry_date: user.expires_at
+        ? new Date(user.expires_at).getTime()
+        : null
     });
 
     const drive = google.drive({ version: 'v3', auth: oauth2Client });
@@ -277,14 +329,20 @@ app.get('/drive/download', async (req, res) => {
     if (!email || !fileId) return res.status(400).send("❌ Email & fileId are required");
 
     // ดึง token จาก DB
-    const rows = await db.all("SELECT * FROM user_tokens WHERE email = ?", [email]);
-    if (rows.length === 0) return res.status(400).send("❌ No user tokens found, please login first");
+    const user = await db('user_tokens')
+      .where({ email })
+      .first();
 
-    const user = rows[0];
+    if (!user) {
+      return res.status(400).send("❌ No user tokens found, please login first");
+    }
+
     oauth2Client.setCredentials({
       access_token: user.access_token,
       refresh_token: user.refresh_token,
-      expiry_date: user.expiry_date
+      expiry_date: user.expires_at
+        ? new Date(user.expires_at).getTime()
+        : null
     });
     
     const drive = google.drive({ version: 'v3', auth: oauth2Client });
