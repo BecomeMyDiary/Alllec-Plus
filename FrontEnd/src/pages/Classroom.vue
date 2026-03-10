@@ -1,5 +1,6 @@
 <script>
 import axios from 'axios';
+const API = import.meta.env.VITE_API_URL;
 
 export default {
   data() {
@@ -42,7 +43,7 @@ export default {
       console.error("❌ ไม่พบ email ใน URL");
       return;
     }
-    axios.get('http://localhost:3000/courses', {
+    axios.get(`${API}/courses`, {
       params: { email: this.email }   // axios จะต่อเป็น ?email=... ให้อัตโนมัติ
     })
       .then(res => {
@@ -58,7 +59,7 @@ export default {
     async selectCourse(course) {
       this.selectedCourse = course;
       try {
-        const res_announc = await axios.get('http://localhost:3000/announcements', {
+        const res_announc = await axios.get(`${API}/announcements`, {
           params: {
             email: this.email,
             courseId: course.id
@@ -68,7 +69,7 @@ export default {
         this.selectedCourse.announcements = res_announc.data;
         console.log("✅ ดึงประกาศสำเร็จ:", res_announc.data);
 
-        const res_coursework = await axios.get('http://localhost:3000/coursework', {
+        const res_coursework = await axios.get(`${API}/coursework`, {
           params: {
             email: this.email,
             courseId: course.id

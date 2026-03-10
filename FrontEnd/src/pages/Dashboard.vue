@@ -215,7 +215,11 @@ a:hover {
 }
 
 .fixed-card:hover .v-card-title {
-  color: #ff0000;
+  background: linear-gradient(to right, #FF47D6, #FF78EC, #4564FF, #57E9FF);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  text-decoration: none;
   transition: color 0.2s ease;
 }
 </style>

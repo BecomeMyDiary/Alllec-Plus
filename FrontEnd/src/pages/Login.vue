@@ -1,5 +1,6 @@
 <script setup>
 import { ref } from 'vue';
+const API = import.meta.env.VITE_API_URL;
 
 const username = ref('');
 const password = ref('');
@@ -11,7 +12,7 @@ const login = () => {
 
 const loginWithGoogle = () => {
   // สมมุติ backend รันอยู่ที่พอร์ต 3000
-  window.location.href = 'http://localhost:3000/login';
+  window.location.href = `${API}/login`;
 };
 
 </script>

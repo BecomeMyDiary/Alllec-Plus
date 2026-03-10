@@ -1,27 +1,35 @@
-
 services:
+  mysql:
+    image: mysql:8.0
+    container_name: alllec_mysql
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: alllec_db
+      MYSQL_USER: alllec
+      MYSQL_PASSWORD: alllec123
+    volumes:
+      - mysql_data:/var/lib/mysql
+
   backend:
-    build: 
-      context: ./BackEnd
-      dockerfile: Dockerfile
+    build: ./BackEnd
     container_name: alllec_backend
     restart: always
     ports:
       - "3000:3000"
-    volumes:
-      - ./BackEnd:/app
-      - /app/node_modules 
-      - ./BackEnd/sqlite_data/alllec.db:/app/sqlite_data
     env_file:
       - .env
-
+    depends_on:
+      - mysql
 
   frontend:
-    build: 
-      context: ./FrontEnd
+    build: ./FrontEnd
     container_name: alllec_frontend
     restart: always
     ports:
       - "5173:80"
     depends_on:
       - backend
+
+volumes:
+  mysql_data:

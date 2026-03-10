@@ -80,7 +80,7 @@ export default {
               <v-avatar style="margin-top: 10px" size="40" rounded="0">
                 <v-img :src="fileIcon" alt="File icon" />
               </v-avatar>
-              <v-card-title class="announce-title">
+              <v-card-title class="announce-title"> 
               {{ drive.name || '' }}
               </v-card-title>
             </div>
